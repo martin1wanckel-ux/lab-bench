@@ -25,10 +25,9 @@ log = logging.getLogger("lab.gen_set")
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", default="/dev/ttyUSB0")
-    parser.add_argument("--baud", type=int, default=115200, help="verify against your unit; see CHEATSHEET.md")
     parser.add_argument("--channel", type=int, default=1, choices=[1, 2])
     parser.add_argument("--freq", type=float, help="Hz")
-    parser.add_argument("--amplitude", type=float, help="Vpp")
+    parser.add_argument("--amplitude", type=float, help="Volt (package doesn't document Vpp vs. other convention)")
     parser.add_argument("--offset", type=float, default=0.0, help="V")
     parser.add_argument("--duty", type=float, default=50.0, help="percent")
     parser.add_argument("--waveform", default="sine")
@@ -43,7 +42,7 @@ def main() -> None:
     settings = {
         "channel": args.channel,
         "frequency_hz": args.freq,
-        "amplitude_vpp": args.amplitude,
+        "amplitude_v": args.amplitude,
         "offset_v": args.offset,
         "duty_cycle_pct": args.duty,
         "waveform": args.waveform,
@@ -55,14 +54,14 @@ def main() -> None:
     else:
         from instruments.jds6600 import JDS6600Driver
 
-        with JDS6600Driver(args.port, baudrate=args.baud) as gen:
+        with JDS6600Driver(args.port) as gen:
             gen.apply(**settings)
 
     run_dir = new_run_dir(args.slug)
     write_metadata(
         run_dir,
         {
-            "instrument": {"model": "Joy-IT JDS6600", "port": args.port, "baud": args.baud},
+            "instrument": {"model": "Joy-IT JDS6600", "port": args.port, "baud": 115200},
             "generator": settings,
         },
     )

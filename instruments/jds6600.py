@@ -1,18 +1,29 @@
 """Driver wrapper for the Joy-IT JDS6600 DDS function generator.
 
 The JDS6600 is NOT SCPI -- it speaks a small custom ASCII protocol over a
-USB-CDC serial port, and the exact byte layout is inconsistently
-documented across hobbyist writeups. Rather than re-implementing that
-protocol from scratch, this wraps the community `jds6600` package
-(PyPI, github.com/WimDH/JDS6600), adding the same command logging and
-metadata-friendly interface used by the Rigol driver.
+USB-CDC serial port. Rather than re-implementing that protocol, this
+wraps the community `jds6600` package (PyPI, github.com/WimDH/JDS6600),
+adding the same command logging and metadata-friendly interface used by
+the Rigol driver.
 
     pip install jds6600
 
-Verify the baud rate and method names against the version you actually
-installed before first use -- see CHEATSHEET.md. 115200 is the commonly
-reported default for this generator family, but was not independently
-confirmed for every JDS6600 firmware revision.
+Confirmed against the installed package on this bench (class `JDS6600`,
+not lowercase `jds6600` as some older writeups suggest):
+
+- `JDS6600(port)` takes no baud rate argument -- it's hardcoded to
+  115200 inside the package itself, not independently configurable here.
+- You must call `.connect()` after constructing it.
+- `set_waveform(channel, value)` takes a *name string* from
+  `jds6600.WAVEFORMS`, not a numeric code (that list includes the
+  package's own typo, "parial_sine").
+- There is no per-channel output on/off call. `set_channels(ch1, ch2)`
+  sets the enabled state of *both* channels at once, so toggling one
+  channel means reading `get_channels()` first and only flipping the
+  requested one.
+- The package's docstrings don't specify Vpp vs. another amplitude
+  convention -- the value is passed straight through as "amplitude_v"
+  rather than assumed to be peak-to-peak.
 """
 from __future__ import annotations
 
@@ -21,18 +32,9 @@ from typing import Any
 
 log = logging.getLogger("lab.jds6600")
 
-_WAVEFORMS = {
-    "sine": 0,
-    "square": 1,
-    "pulse": 2,
-    "triangle": 3,
-    "sawtooth_up": 4,
-    "sawtooth_down": 5,
-}
-
 
 class JDS6600Driver:
-    def __init__(self, port: str, baudrate: int = 115200):
+    def __init__(self, port: str):
         try:
             import jds6600
         except ImportError as exc:
@@ -40,8 +42,10 @@ class JDS6600Driver:
                 "pip install jds6600  (github.com/WimDH/JDS6600)"
             ) from exc
 
-        log.debug("OPEN port=%s baud=%s", port, baudrate)
-        self._dev = jds6600.jds6600(port, baudrate=baudrate)
+        self._lib = jds6600
+        log.debug("OPEN port=%s", port)
+        self._dev = jds6600.JDS6600(port)
+        self._call("connect")
 
     def _call(self, name: str, *args: Any, **kwargs: Any) -> Any:
         fn = getattr(self._dev, name, None)
@@ -57,31 +61,40 @@ class JDS6600Driver:
         return result
 
     def set_waveform(self, channel: int, waveform: str) -> None:
-        code = _WAVEFORMS.get(waveform.lower())
-        if code is None:
-            raise ValueError(f"Unknown waveform {waveform!r}; known: {list(_WAVEFORMS)}")
-        self._call("setwaveform", channel, code)
+        if waveform not in self._lib.WAVEFORMS:
+            raise ValueError(f"Unknown waveform {waveform!r}; known: {self._lib.WAVEFORMS}")
+        self._call("set_waveform", channel, waveform)
 
     def set_frequency(self, channel: int, hz: float) -> None:
-        self._call("setfrequency", channel, hz)
+        self._call("set_frequency", channel, hz)
 
-    def set_amplitude(self, channel: int, vpp: float) -> None:
-        self._call("setamplitude", channel, vpp)
+    def set_amplitude(self, channel: int, volts: float) -> None:
+        self._call("set_amplitude", channel, volts)
 
     def set_offset(self, channel: int, volts: float) -> None:
-        self._call("setoffset", channel, volts)
+        self._call("set_offset", channel, volts)
 
     def set_duty_cycle(self, channel: int, percent: float) -> None:
-        self._call("setduty", channel, percent)
+        self._call("set_dutycycle", channel, percent)
+
+    def get_channels(self) -> tuple[bool, bool]:
+        return self._call("get_channels")
 
     def set_output(self, channel: int, enabled: bool) -> None:
-        self._call("setoutput", channel, enabled)
+        ch1, ch2 = self.get_channels()
+        if channel == 1:
+            ch1 = enabled
+        elif channel == 2:
+            ch2 = enabled
+        else:
+            raise ValueError(f"channel must be 1 or 2, got {channel}")
+        self._call("set_channels", ch1, ch2)
 
     def apply(
         self,
         channel: int,
         frequency_hz: float | None = None,
-        amplitude_vpp: float | None = None,
+        amplitude_v: float | None = None,
         offset_v: float | None = None,
         duty_cycle_pct: float | None = None,
         waveform: str | None = None,
@@ -91,8 +104,8 @@ class JDS6600Driver:
             self.set_waveform(channel, waveform)
         if frequency_hz is not None:
             self.set_frequency(channel, frequency_hz)
-        if amplitude_vpp is not None:
-            self.set_amplitude(channel, amplitude_vpp)
+        if amplitude_v is not None:
+            self.set_amplitude(channel, amplitude_v)
         if offset_v is not None:
             self.set_offset(channel, offset_v)
         if duty_cycle_pct is not None:

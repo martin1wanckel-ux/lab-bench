@@ -1,0 +1,26 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: 1
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 5.0
+    offset_v: 10.6
+    probe_ratio: 10.0
+  timebase:
+    s_per_div: 5.0e-09
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: first real capture off the DS1104Z Plus
+timestamp: '2026-12-21T22:12:10'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 675c561ab1a25ef73e1aa2a00208f00d3c6a9662
+    dirty: true

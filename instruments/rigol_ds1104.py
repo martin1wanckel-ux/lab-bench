@@ -14,6 +14,7 @@ CHEATSHEET.md) or over LAN, which avoids USB permissions entirely:
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -81,6 +82,32 @@ class RigolDS1104:
             "slope": self._query(":TRIG:EDGE:SLOP?"),
         }
 
+    def _read_waveform_block(self) -> np.ndarray:
+        """Read the IEEE-488.2 definite-length block returned by :WAV:DATA?.
+
+        pyvisa's query_binary_values()/read_binary_values() hang against
+        this scope over pyvisa-py's USBTMC backend -- its chunked-read
+        loop never settles on the end of the message. A plain write() +
+        read_raw() returns the whole block (plus a trailing newline) in
+        one shot, so we parse the '#<ndigits><length><data>' header
+        ourselves instead of relying on the helper. The short sleep
+        before reading is also required -- reading immediately after
+        write() reliably times out, confirmed against real hardware.
+        """
+        log.debug("WRITE :WAV:DATA?")
+        self.inst.write(":WAV:DATA?")
+        time.sleep(0.2)
+        raw = self.inst.read_raw()
+        log.debug("REPLY <%d bytes>", len(raw))
+
+        if raw[0:1] != b"#":
+            raise ValueError(f"Unexpected waveform block header: {raw[:16]!r}")
+        n_length_digits = int(raw[1:2])
+        header_len = 2 + n_length_digits
+        length = int(raw[2:header_len])
+        data = raw[header_len : header_len + length]
+        return np.frombuffer(data, dtype=np.uint8)
+
     def get_waveform(self, channel: int = 1, mode: str = "NORM") -> WaveformCapture:
         """Capture one channel via the :WAV subsystem.
 
@@ -96,9 +123,7 @@ class RigolDS1104:
         x_increment, x_origin, x_reference = (float(preamble[i]) for i in (4, 5, 6))
         y_increment, y_origin, y_reference = (float(preamble[i]) for i in (7, 8, 9))
 
-        log.debug("WRITE :WAV:DATA?")
-        raw = self.inst.query_binary_values(":WAV:DATA?", datatype="B", container=np.array)
-        log.debug("REPLY <%d bytes>", raw.size)
+        raw = self._read_waveform_block()
 
         voltage_v = (raw - y_reference - y_origin) * y_increment
         time_s = (np.arange(raw.size) - x_reference) * x_increment + x_origin

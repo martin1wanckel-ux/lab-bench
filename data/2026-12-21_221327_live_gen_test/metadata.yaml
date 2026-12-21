@@ -1,0 +1,19 @@
+instrument:
+  model: Joy-IT JDS6600
+  port: /dev/ttyUSB0
+  baud: 115200
+generator:
+  channel: 1
+  frequency_hz: 1000.0
+  amplitude_v: 2.0
+  offset_v: 0.0
+  duty_cycle_pct: 50.0
+  waveform: sine
+  output_enabled: true
+timestamp: '2026-12-21T22:13:27'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 675c561ab1a25ef73e1aa2a00208f00d3c6a9662
+    dirty: true
