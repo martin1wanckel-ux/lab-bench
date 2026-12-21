@@ -67,7 +67,7 @@ Then install the udev rules so you don't need `sudo` for every run — see
 
 ```bash
 # Scope: find your resource string first (see CHEATSHEET.md), then:
-python scripts/capture_scope.py --resource USB0::6833::1230::<serial>::0::INSTR \
+python scripts/capture_scope.py --resource USB0::6833::1230::DS1ZC272901526::0::INSTR \
     --channel 1 --slug sine_1khz
 
 # No hardware yet? Everything works end-to-end with synthetic data:

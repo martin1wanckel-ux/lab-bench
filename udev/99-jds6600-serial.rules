@@ -5,11 +5,15 @@
 #      hold or interfere with the port -- tell it to ignore this device.
 #   2) non-root users often aren't in the `dialout` group.
 #
-# Find your device's vendor/product IDs with `lsusb`, and confirm which
-# /dev/ttyUSBx or /dev/ttyACMx it got with `dmesg | tail` right after
-# plugging in. Fill in idVendor/idProduct below, then:
+# Confirmed on this machine: the JDS6600 enumerates as a CH340 USB-serial
+# chip (1a86:7523) at /dev/ttyUSB0, owned by the "uucp" group here (some
+# distros use "dialout" instead -- check `ls -la /dev/ttyUSB0`).
+#
+# Note: 1a86:7523 is a generic chip also used by many other devices
+# (Arduino clones, etc.) -- this rule grants access to ANY CH340 device,
+# which is fine on a single-user bench but worth knowing.
 #
 #   sudo cp udev/99-jds6600-serial.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
-#   sudo usermod -aG dialout $USER   # log out/in to take effect
-SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", ENV{ID_MM_DEVICE_IGNORE}="1", MODE:="0666", GROUP="dialout"
+#   sudo usermod -aG uucp $USER   # log out/in to take effect
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", ENV{ID_MM_DEVICE_IGNORE}="1", MODE:="0666", GROUP="uucp"

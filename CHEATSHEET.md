@@ -11,6 +11,12 @@ rm.list_resources()   # find the exact resource string
 # (6833 = 0x1AB1 Rigol, 1230 = 0x04CE DS1000Z family)
 ```
 
+Confirmed on this bench (`lsusb -v -d 1ab1:04ce`): iProduct "DS1000Z Series",
+serial `DS1ZC272901526` → resource string:
+```
+USB0::6833::1230::DS1ZC272901526::0::INSTR
+```
+
 **Rigol DS1104Z, over LAN (simplest on Linux — skips USB permissions entirely):**
 ```
 TCPIP0::192.168.1.50::INSTR
@@ -25,6 +31,10 @@ dmesg | tail           # see which /dev/ttyUSBx or /dev/ttyACMx it became
 Then `JDS6600Driver("/dev/ttyUSB0", baudrate=115200)` — **verify the baud
 rate against your actual unit/firmware**; this wasn't independently
 confirmed for every JDS6600 revision during research.
+
+Confirmed on this bench: it enumerates as a CH340 USB-serial chip
+(`1a86:7523`) at `/dev/ttyUSB0`, owned by the `uucp` group (not
+`dialout` on this system) until the udev rule below is installed.
 
 ## udev rules (avoid running as root)
 
