@@ -1,0 +1,24 @@
+experiment: RC low-pass frequency sweep
+instrument:
+  scope_idn: DRY-RUN (no instrument connected)
+  scope_resource: null
+  gen_port: /dev/ttyUSB0
+sweep:
+  fmin_hz: 10.0
+  fmax_hz: 1000000.0
+  points: 25
+  cycles_per_capture: 5
+  amplitude_v: 2.0
+  gen_channel: 1
+  in_channel: 1
+  out_channel: 2
+components:
+  r_ohm: 10000.0
+  c_farad: 1.0e-08
+timestamp: '2026-12-21T23:19:39'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 45daf91949be3b06fade96c4f30f0df6e47a1ecb
+    dirty: true

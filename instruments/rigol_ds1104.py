@@ -59,8 +59,45 @@ class RigolDS1104:
     def stop(self) -> None:
         self._write(":STOP")
 
+    def single(self) -> None:
+        self._write(":SINGLE")
+
+    def trigger_status(self) -> str:
+        return self._query(":TRIG:STAT?")
+
+    def wait_for_single_trigger(self, timeout_s: float, poll_interval_s: float = 0.05) -> None:
+        """Block until a :SINGLE acquisition armed with .single() completes.
+
+        Reading both channels from a *stopped*, completed single-shot
+        acquisition avoids a race seen in practice: reading both channels
+        off a continuously-running display can catch the trace mid-update,
+        so the two channels come back with different point counts (or
+        garbage data) if a new trigger fires between the two reads.
+        """
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self.trigger_status() == "STOP":
+                return
+            time.sleep(poll_interval_s)
+        raise TimeoutError(f"Scope never reached STOP after :SINGLE within {timeout_s:.2f}s")
+
     def autoscale(self) -> None:
         self._write(":AUTO")
+
+    def set_timebase(self, s_per_div: float) -> None:
+        self._write(f":TIM:SCAL {s_per_div:.6e}")
+
+    def set_channel_scale(self, channel: int, volts_per_div: float) -> None:
+        self._write(f":CHAN{channel}:SCAL {volts_per_div:.6e}")
+
+    def set_channel_offset(self, channel: int, volts: float) -> None:
+        self._write(f":CHAN{channel}:OFFS {volts:.6e}")
+
+    def set_trigger_source(self, channel: int) -> None:
+        self._write(f":TRIG:EDGE:SOUR CHAN{channel}")
+
+    def set_trigger_level(self, volts: float) -> None:
+        self._write(f":TRIG:EDGE:LEV {volts:.6e}")
 
     def channel_scale(self, channel: int) -> dict[str, float]:
         return {
@@ -82,7 +119,7 @@ class RigolDS1104:
             "slope": self._query(":TRIG:EDGE:SLOP?"),
         }
 
-    def _read_waveform_block(self) -> np.ndarray:
+    def _read_waveform_block(self, retries: int = 3) -> np.ndarray:
         """Read the IEEE-488.2 definite-length block returned by :WAV:DATA?.
 
         pyvisa's query_binary_values()/read_binary_values() hang against
@@ -93,20 +130,32 @@ class RigolDS1104:
         ourselves instead of relying on the helper. The short sleep
         before reading is also required -- reading immediately after
         write() reliably times out, confirmed against real hardware.
-        """
-        log.debug("WRITE :WAV:DATA?")
-        self.inst.write(":WAV:DATA?")
-        time.sleep(0.2)
-        raw = self.inst.read_raw()
-        log.debug("REPLY <%d bytes>", len(raw))
 
-        if raw[0:1] != b"#":
-            raise ValueError(f"Unexpected waveform block header: {raw[:16]!r}")
-        n_length_digits = int(raw[1:2])
-        header_len = 2 + n_length_digits
-        length = int(raw[2:header_len])
-        data = raw[header_len : header_len + length]
-        return np.frombuffer(data, dtype=np.uint8)
+        Occasionally (confirmed against real hardware, intermittent) the
+        transfer comes back with a zero-length payload despite a
+        well-formed header -- a one-off USB read glitch rather than
+        anything reproducible. Retried a few times before giving up.
+        """
+        last_error: Exception | None = None
+        for attempt in range(1, retries + 1):
+            log.debug("WRITE :WAV:DATA? (attempt %d/%d)", attempt, retries)
+            self.inst.write(":WAV:DATA?")
+            time.sleep(0.2)
+            raw = self.inst.read_raw()
+            log.debug("REPLY <%d bytes>", len(raw))
+
+            if raw[0:1] != b"#":
+                last_error = ValueError(f"Unexpected waveform block header: {raw[:16]!r}")
+                continue
+            n_length_digits = int(raw[1:2])
+            header_len = 2 + n_length_digits
+            length = int(raw[2:header_len])
+            if length == 0:
+                last_error = ValueError("Waveform block header declared zero-length payload")
+                continue
+            data = raw[header_len : header_len + length]
+            return np.frombuffer(data, dtype=np.uint8)
+        raise RuntimeError(f"Failed to read waveform block after {retries} attempts") from last_error
 
     def get_waveform(self, channel: int = 1, mode: str = "NORM") -> WaveformCapture:
         """Capture one channel via the :WAV subsystem.
