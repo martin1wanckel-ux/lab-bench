@@ -1,0 +1,15 @@
+# Joy-IT JDS6600 signal generator -- it enumerates as a plain USB-CDC
+# serial port, not USBTMC. Two problems people commonly hit on Linux:
+#
+#   1) ModemManager probes newly-plugged ttyUSB/ttyACM devices and can
+#      hold or interfere with the port -- tell it to ignore this device.
+#   2) non-root users often aren't in the `dialout` group.
+#
+# Find your device's vendor/product IDs with `lsusb`, and confirm which
+# /dev/ttyUSBx or /dev/ttyACMx it got with `dmesg | tail` right after
+# plugging in. Fill in idVendor/idProduct below, then:
+#
+#   sudo cp udev/99-jds6600-serial.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG dialout $USER   # log out/in to take effect
+SUBSYSTEM=="tty", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", ENV{ID_MM_DEVICE_IGNORE}="1", MODE:="0666", GROUP="dialout"

@@ -1,0 +1,26 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: DRY-RUN (no instrument connected)
+  resource: null
+channel: 1
+acquisition:
+  mode: DRY_RUN
+  scale:
+    voltage_v_per_div: 0.5
+    offset_v: 0.0
+    probe_ratio: 1.0
+  timebase:
+    s_per_div: 0.0002
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: ''
+timestamp: '2026-12-21T18:02:14'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: null
+    dirty: null

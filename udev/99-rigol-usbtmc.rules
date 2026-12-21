@@ -1,0 +1,11 @@
+# Rigol DS1000Z-series USBTMC oscilloscope -- allow non-root access.
+# Vendor 0x1AB1 (Rigol), product 0x04CE (DS1000Z family, incl. DS1104Z).
+#
+# Install:
+#   sudo cp udev/99-rigol-usbtmc.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# Note the ":=" assignment on MODE -- a later rule (udev processes all
+# matching rules) can otherwise silently override a plain "=" assignment.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1ab1", ATTRS{idProduct}=="04ce", MODE:="0666"
+KERNEL=="usbtmc[0-9]*", MODE:="0666"
