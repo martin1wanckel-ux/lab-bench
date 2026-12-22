@@ -83,3 +83,9 @@ python scripts/gen_set.py --port /dev/ttyUSB0 --channel 1 \
 
 Full command reference, connection strings, and Linux troubleshooting:
 see **CHEATSHEET.md**.
+
+Want to run a measurement (e.g. an RC frequency sweep) entirely by hand
+from the scope's and generator's own front panels, with every
+oscilloscope setting explained -- trigger modes, timebase, why the two
+channels are always time-aligned -- see
+**docs/manual_rc_sweep_guide.md**.
