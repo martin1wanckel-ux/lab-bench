@@ -1,0 +1,31 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: 1
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 0.98
+    offset_v: 2.6852
+    probe_ratio: 10.0
+  timebase:
+    s_per_div: 0.005
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: 'JDS6600 CH1 output: investigated asymmetric flat-topped ''half wave'' appearance.
+  Was amplitude=9V/duty=90%% (severe positive-side clipping ~+1.1V vs clean -4.6V
+  negative). Duty cycle change to 50%% made no difference (ruled out). Lowering amplitude
+  to 2V (this capture) reduces but doesn''t eliminate a mild flattening on the positive
+  peak vs. a clean negative peak -- looks like an inherent output-stage rail asymmetry
+  on this JDS6600 unit, not a settings bug.'
+timestamp: '2026-12-25T18:55:23'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 5ee4bec263b12fc46ed8f16ed51861a4d3667bdd
+    dirty: true
