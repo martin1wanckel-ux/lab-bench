@@ -1,0 +1,27 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: 1
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 0.2
+    offset_v: -1.528
+    probe_ratio: 10.0
+  timebase:
+    s_per_div: 0.02
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: Re-checking bridge rectifier output after user made changes, following up on
+  the earlier half-wave-looking capture.
+timestamp: '2026-12-25T19:21:45'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 826f187a7fc7b6de28c90a39ab1e1f22395b0920
+    dirty: true
