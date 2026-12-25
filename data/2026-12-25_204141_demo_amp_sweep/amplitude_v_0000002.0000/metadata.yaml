@@ -1,0 +1,9 @@
+frequency_hz: 200.0
+amplitude_v: 2.0
+v_dc: -6.392597938129892e-05
+v_rms: 0.005062149114867611
+ripple_factor: .nan
+efficiency_pct: 0.01594721732973762
+i_dc_a: -6.392597938129891e-08
+p_dc_w: 4.086530839858254e-12
+p_total_w: 2.562535366115494e-08

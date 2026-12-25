@@ -99,6 +99,15 @@ class RigolDS1104:
     def set_trigger_level(self, volts: float) -> None:
         self._write(f":TRIG:EDGE:LEV {volts:.6e}")
 
+    def set_trigger_sweep(self, mode: str) -> None:
+        """mode: AUTO (force-triggers if no qualifying edge is found --
+        use this for continuous-run reads where you don't need a precise
+        single-shot capture), NORMAL, or SINGLE."""
+        self._write(f":TRIG:SWE {mode}")
+
+    def set_math_scale(self, volts_per_div: float) -> None:
+        self._write(f":MATH:SCAL {volts_per_div:.6e}")
+
     def channel_scale(self, channel: int) -> dict[str, float]:
         return {
             "voltage_v_per_div": float(self._query(f":CHAN{channel}:SCAL?")),

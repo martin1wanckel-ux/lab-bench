@@ -1,0 +1,27 @@
+experiment: Full-wave bridge rectifier efficiency sweep
+instrument:
+  scope_idn: DRY-RUN (no instrument connected)
+  scope_resource: null
+  gen_port: /dev/ttyUSB0
+sweep:
+  type: frequency
+  points: 20
+  fmin_hz: 20.0
+  fmax_hz: 2000.0
+  fixed_freq_hz: 200.0
+  amin_v: 0.3
+  amax_v: 2.0
+  fixed_amplitude_v: 6.0
+  cycles_per_capture: 20
+  gen_channel: 1
+  trig_channel: 1
+components:
+  r_ohm: 1000.0
+  c_farad: 0.0001
+timestamp: '2026-12-25T20:41:52'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 4f1baa511c565a5ff97fc1d49c3990eeadd56f33
+    dirty: true

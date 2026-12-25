@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Plot a characterize_rectifier_efficiency.py sweep: V_dc, efficiency,
+and ripple factor vs. the swept parameter (frequency or amplitude), each
+on its own axis (never combined on one dual-axis chart), with the best
+efficiency point called out directly.
+
+Example:
+    python scripts/plot_rectifier_efficiency.py data/<sweep-folder> --save
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import yaml
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("--save", action="store_true")
+    args = parser.parse_args()
+
+    meta = yaml.safe_load((args.run_dir / "metadata.yaml").read_text())
+    sweep_type = meta["sweep"]["type"]
+    param_name = "frequency_hz" if sweep_type == "frequency" else "amplitude_v"
+    x_label = "Frequency (Hz)" if sweep_type == "frequency" else "Amplitude (V)"
+
+    x, v_dc, v_rms, ripple, eta, i_dc, p_dc, p_total = np.loadtxt(
+        args.run_dir / "summary.csv", delimiter=",", skiprows=1, unpack=True
+    )
+
+    best = int(np.argmax(eta))
+    print(f"Best efficiency: {eta[best]:.2f}% at {param_name}={x[best]:.4g}  "
+          f"(V_dc={v_dc[best]:.3f} V, ripple={ripple[best]:.4f})")
+
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, figsize=(7, 8))
+
+    color = "tab:blue"
+    for ax, y, ylabel in (
+        (ax1, v_dc, "$V_{DC}$ (V)"),
+        (ax2, eta, "Efficiency (%)"),
+        (ax3, ripple, "Ripple factor"),
+    ):
+        fn = ax.semilogx if sweep_type == "frequency" else ax.plot
+        fn(x, y, "o-", color=color, ms=4)
+        ax.set_ylabel(ylabel)
+        ax.grid(True, which="both", alpha=0.3)
+
+    # Ripple factor spans orders of magnitude (it blows up near the
+    # conduction threshold, where V_dc is close to zero) -- log scale
+    # keeps the informative region readable instead of being squashed
+    # flat by that one outlier.
+    ax3.set_yscale("log")
+
+    # Flip the annotation to whichever side of the best point has room,
+    # so it doesn't run off the edge of the plot when the optimum sits
+    # at the start or end of the sweep range.
+    frac = (np.log10(x[best]) - np.log10(x[0])) / (np.log10(x[-1]) - np.log10(x[0])) if sweep_type == "frequency" \
+        else (x[best] - x[0]) / (x[-1] - x[0])
+    on_right = frac > 0.5
+    ax2.axvline(x[best], color="gray", ls="--", lw=1)
+    ax2.annotate(
+        f"best: {eta[best]:.1f}%\nat {x[best]:.4g}" + (" Hz" if sweep_type == "frequency" else " V"),
+        xy=(x[best], eta[best]),
+        xytext=(-10 if on_right else 10, -10), textcoords="offset points",
+        fontsize=9, ha="right" if on_right else "left",
+    )
+
+    ax3.set_xlabel(x_label)
+    fig.suptitle(f"Rectifier efficiency vs. {sweep_type} — {args.run_dir.name}")
+    fig.tight_layout()
+
+    if args.save:
+        out = args.run_dir / "efficiency.png"
+        fig.savefig(out, dpi=150)
+        print(out)
+    else:
+        plt.show()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+frequency_hz: 196.0
+amplitude_v: 2.428571428571429
+v_dc: 0.0875
+v_rms: 0.09008884503644167
+ripple_factor: 0.24504893305590436
+efficiency_pct: 94.33526367668799
+i_dc_a: 8.75e-05
+p_dc_w: 7.65625e-06
+p_total_w: 8.116000000000002e-06
