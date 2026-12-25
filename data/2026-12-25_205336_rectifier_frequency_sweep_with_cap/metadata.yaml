@@ -1,0 +1,27 @@
+experiment: Full-wave bridge rectifier efficiency sweep
+instrument:
+  scope_idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  scope_resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+  gen_port: /dev/ttyUSB0
+sweep:
+  type: frequency
+  points: 20
+  fmin_hz: 5.0
+  fmax_hz: 2000.0
+  fixed_freq_hz: 200.0
+  amin_v: 0.3
+  amax_v: 2.0
+  fixed_amplitude_v: 6.5
+  cycles_per_capture: 20
+  gen_channel: 1
+  trig_channel: 1
+components:
+  r_ohm: 1000.0
+  c_farad: 0.0001
+timestamp: '2026-12-25T20:54:28'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: c715e2a0c5d5a0e7efa6a35ed93ff3f8df1a258e
+    dirty: true
