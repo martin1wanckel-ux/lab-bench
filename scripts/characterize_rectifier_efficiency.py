@@ -16,28 +16,26 @@ load resistor -- no separate current probe needed. The complementary
 ripple factor r = V_ac_rms / V_dc (V_ac_rms = sqrt(V_rms^2 - V_dc^2))
 is related by eta = 1 / (1 + r^2) and is reported alongside it.
 
-Two sweep modes, with *different* recommended physical setups -- the
-mechanism each one demonstrates only shows up under the right load:
+Three sweep modes:
 
-    --sweep frequency   run WITH the smoothing capacitor connected.
+    --sweep frequency   amplitude held fixed, cap connected recommended.
                         Ripple shrinks (efficiency rises) as the ripple
                         period shrinks relative to R*C, then plateaus.
-                        (With the cap in the loop, ripple is already
-                        set by f*R*C alone -- this sweep is flat and
-                        uninteresting without it.)
-    --sweep amplitude    run WITHOUT the smoothing capacitor (load is
-                        just the bare resistor). A real diode only
-                        conducts once the instantaneous input exceeds
-                        its forward drop, so at low amplitude each
-                        half-cycle's conduction angle narrows and the
-                        output spends more of each cycle near zero --
-                        exactly the flat dip between humps seen in an
-                        unfiltered capture. Efficiency should rise
-                        towards the ideal 81%% full-wave limit as
-                        amplitude grows well past 2x the diode drop.
-                        (With the cap connected this effect doesn't
-                        show up the same way -- the cap's own charge/
-                        discharge dynamics dominate instead.)
+    --sweep amplitude    frequency held fixed. With a bare resistive
+                        load (no cap), shows a real diode's conduction
+                        angle narrowing at low amplitude -- efficiency
+                        rises towards the ideal 81%% full-wave limit as
+                        amplitude grows past 2x the diode drop. With
+                        the cap connected, found empirically (this
+                        session, real hardware) to show a genuine
+                        optimum rather than a plateau: efficiency rises
+                        then falls again at the highest amplitudes, as
+                        the generator's own output stage starts to
+                        distort the source sine.
+    --sweep grid         full factorial grid over both frequency and
+                        amplitude (--f-points x --a-points), to check
+                        whether the best setting for one depends on the
+                        other -- a 1D sweep can't show that interaction.
 
 Examples:
     python scripts/characterize_rectifier_efficiency.py --dry-run \\
@@ -48,6 +46,11 @@ Examples:
         --resource USB0::6833::1230::<serial>::0::INSTR --port /dev/ttyUSB0 \\
         --sweep amplitude --amin 0.3 --amax 2.0 --points 15 \\
         --fixed-freq 200 --r-ohm 1000 --trig-channel 1 --slug amp_sweep
+
+    python scripts/characterize_rectifier_efficiency.py \\
+        --resource USB0::6833::1230::<serial>::0::INSTR --port /dev/ttyUSB0 \\
+        --sweep grid --fmin 20 --fmax 2000 --f-points 10 \\
+        --amin 0.8 --amax 8.0 --a-points 8 --r-ohm 1000 --slug grid_sweep
 """
 from __future__ import annotations
 
@@ -118,14 +121,16 @@ def main() -> None:
     parser.add_argument("--trig-channel", type=int, default=1, help="scope channel to trigger from")
     parser.add_argument("--r-ohm", type=float, default=1000.0, help="load resistor value")
     parser.add_argument("--c-farad", type=float, help="smoothing cap value, recorded in metadata and used for --dry-run")
-    parser.add_argument("--sweep", choices=["frequency", "amplitude"], required=True)
+    parser.add_argument("--sweep", choices=["frequency", "amplitude", "grid"], required=True)
     parser.add_argument("--fmin", type=float, default=20.0)
     parser.add_argument("--fmax", type=float, default=2000.0)
     parser.add_argument("--fixed-freq", type=float, default=200.0, help="Hz, used when --sweep amplitude")
     parser.add_argument("--amin", type=float, default=0.3)
     parser.add_argument("--amax", type=float, default=2.0)
     parser.add_argument("--fixed-amplitude", type=float, default=1.5, help="V, used when --sweep frequency")
-    parser.add_argument("--points", type=int, default=20)
+    parser.add_argument("--points", type=int, default=20, help="used by --sweep frequency/amplitude")
+    parser.add_argument("--f-points", type=int, default=10, help="used by --sweep grid")
+    parser.add_argument("--a-points", type=int, default=8, help="used by --sweep grid")
     parser.add_argument("--cycles", type=int, default=20, help="input periods captured per point (averaging window)")
     parser.add_argument("--settle", type=float, default=0.2)
     parser.add_argument("--diode-vf", type=float, default=0.65, help="per-diode forward drop, for --dry-run only")
@@ -136,11 +141,15 @@ def main() -> None:
     setup_logging()
 
     if args.sweep == "frequency":
-        params = np.geomspace(args.fmin, args.fmax, args.points)
-        param_name = "frequency_hz"
+        freqs = np.geomspace(args.fmin, args.fmax, args.points)
+        grid = [(float(f), args.fixed_amplitude) for f in freqs]
+    elif args.sweep == "amplitude":
+        amps = np.linspace(args.amin, args.amax, args.points)
+        grid = [(args.fixed_freq, float(a)) for a in amps]
     else:
-        params = np.linspace(args.amin, args.amax, args.points)
-        param_name = "amplitude_v"
+        freqs = np.geomspace(args.fmin, args.fmax, args.f_points)
+        amps = np.linspace(args.amin, args.amax, args.a_points)
+        grid = [(float(f), float(a)) for f in freqs for a in amps]
 
     run_dir = new_run_dir(args.slug)
 
@@ -159,8 +168,7 @@ def main() -> None:
             scope.run()
 
             gen = JDS6600Driver(args.port)
-            init_freq = args.fixed_freq if args.sweep == "amplitude" else float(params[0])
-            init_amp = float(params[0]) if args.sweep == "amplitude" else args.fixed_amplitude
+            init_freq, init_amp = grid[0]
             gen.apply(channel=args.gen_channel, waveform="sine", frequency_hz=init_freq,
                       amplitude_v=init_amp, offset_v=0.0, output_enabled=True)
             time.sleep(0.3)
@@ -169,24 +177,21 @@ def main() -> None:
 
         rows = []
         math_scale = 0.5  # arbitrary starting guess, re-ranged after the first real point
-        for param in params:
-            freq = float(param) if args.sweep == "frequency" else args.fixed_freq
-            amplitude = float(param) if args.sweep == "amplitude" else args.fixed_amplitude
-
-            point_dir = run_dir / f"{param_name}_{param:012.4f}"
+        for freq, amplitude in grid:
+            point_dir = run_dir / f"f{freq:010.3f}Hz_a{amplitude:07.4f}V"
             point_dir.mkdir()
 
             if args.dry_run:
-                if args.sweep == "frequency":
+                if args.sweep == "amplitude":
+                    # bare resistive load -- no cap in the real setup for this mode
+                    t, v = _dry_run_point_unfiltered(freq, amplitude, args.diode_vf, args.cycles)
+                else:
+                    # frequency sweep and grid both assume the cap is connected
                     t, v = _dry_run_point_filtered(freq, amplitude, args.r_ohm, args.c_farad or 100e-6,
                                                     args.diode_vf, args.cycles)
-                else:
-                    t, v = _dry_run_point_unfiltered(freq, amplitude, args.diode_vf, args.cycles)
             else:
-                if args.sweep == "amplitude":
-                    gen.set_amplitude(args.gen_channel, amplitude)
-                else:
-                    gen.set_frequency(args.gen_channel, freq)
+                gen.set_frequency(args.gen_channel, freq)
+                gen.set_amplitude(args.gen_channel, amplitude)
 
                 s_per_div = (args.cycles / freq) / 12.0
                 scope.set_timebase(s_per_div)
@@ -237,8 +242,9 @@ def main() -> None:
                     "p_total_w": p_total,
                 }, f, sort_keys=False)
 
-            rows.append((param, v_dc, v_rms, ripple_factor, efficiency * 100, i_dc, p_dc, p_total))
-            log.info("%s=%10.4g  V_dc=%.4f V  eta=%6.2f%%  ripple=%.4f", param_name, param, v_dc, efficiency * 100, ripple_factor)
+            rows.append((freq, amplitude, v_dc, v_rms, ripple_factor, efficiency * 100, i_dc, p_dc, p_total))
+            log.info("freq=%10.4g Hz  amp=%6.3g V  V_dc=%.4f V  eta=%6.2f%%  ripple=%.4f",
+                      freq, amplitude, v_dc, efficiency * 100, ripple_factor)
 
     finally:
         if gen is not None:
@@ -252,13 +258,14 @@ def main() -> None:
 
     summary = np.array(rows)
     np.savetxt(run_dir / "summary.csv", summary, delimiter=",",
-               header=f"{param_name},v_dc,v_rms,ripple_factor,efficiency_pct,i_dc_a,p_dc_w,p_total_w", comments="")
+               header="frequency_hz,amplitude_v,v_dc,v_rms,ripple_factor,efficiency_pct,i_dc_a,p_dc_w,p_total_w",
+               comments="")
 
     write_metadata(run_dir, {
         "experiment": "Full-wave bridge rectifier efficiency sweep",
         "instrument": {"scope_idn": idn, "scope_resource": args.resource, "gen_port": args.port},
         "sweep": {
-            "type": args.sweep, "points": args.points,
+            "type": args.sweep, "points": args.points, "f_points": args.f_points, "a_points": args.a_points,
             "fmin_hz": args.fmin, "fmax_hz": args.fmax, "fixed_freq_hz": args.fixed_freq,
             "amin_v": args.amin, "amax_v": args.amax, "fixed_amplitude_v": args.fixed_amplitude,
             "cycles_per_capture": args.cycles, "gen_channel": args.gen_channel, "trig_channel": args.trig_channel,

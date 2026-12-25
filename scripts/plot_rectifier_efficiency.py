@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Plot a characterize_rectifier_efficiency.py sweep: V_dc, efficiency,
-and ripple factor vs. the swept parameter (frequency or amplitude), each
-on its own axis (never combined on one dual-axis chart), with the best
-efficiency point called out directly.
+"""Plot a characterize_rectifier_efficiency.py sweep.
+
+For a 1D sweep (--sweep frequency/amplitude): V_dc, efficiency, and
+ripple factor vs. the swept parameter, each on its own axis (never
+combined on one dual-axis chart), with the best efficiency point called
+out directly.
+
+For a 2D sweep (--sweep grid): a single efficiency heatmap over
+frequency x amplitude -- the point of the grid sweep is checking
+whether the best setting for one parameter depends on the other, which
+only shows up as a pattern across this one shared plot, not as two
+separate 1D lines.
 
 Example:
     python scripts/plot_rectifier_efficiency.py data/<sweep-folder> --save
@@ -17,23 +25,13 @@ import numpy as np
 import yaml
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run_dir", type=Path)
-    parser.add_argument("--save", action="store_true")
-    args = parser.parse_args()
-
-    meta = yaml.safe_load((args.run_dir / "metadata.yaml").read_text())
-    sweep_type = meta["sweep"]["type"]
-    param_name = "frequency_hz" if sweep_type == "frequency" else "amplitude_v"
+def _plot_1d(run_dir: Path, sweep_type: str, freq: np.ndarray, amp: np.ndarray,
+             v_dc: np.ndarray, ripple: np.ndarray, eta: np.ndarray) -> plt.Figure:
+    x = freq if sweep_type == "frequency" else amp
     x_label = "Frequency (Hz)" if sweep_type == "frequency" else "Amplitude (V)"
 
-    x, v_dc, v_rms, ripple, eta, i_dc, p_dc, p_total = np.loadtxt(
-        args.run_dir / "summary.csv", delimiter=",", skiprows=1, unpack=True
-    )
-
-    best = int(np.argmax(eta))
-    print(f"Best efficiency: {eta[best]:.2f}% at {param_name}={x[best]:.4g}  "
+    best = int(np.nanargmax(eta))
+    print(f"Best efficiency: {eta[best]:.2f}% at {x_label.split()[0].lower()}={x[best]:.4g}  "
           f"(V_dc={v_dc[best]:.3f} V, ripple={ripple[best]:.4f})")
 
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, figsize=(7, 8))
@@ -70,11 +68,69 @@ def main() -> None:
     )
 
     ax3.set_xlabel(x_label)
-    fig.suptitle(f"Rectifier efficiency vs. {sweep_type} — {args.run_dir.name}")
+    fig.suptitle(f"Rectifier efficiency vs. {sweep_type} — {run_dir.name}")
     fig.tight_layout()
+    return fig
+
+
+def _plot_grid(run_dir: Path, freq: np.ndarray, amp: np.ndarray, eta: np.ndarray) -> plt.Figure:
+    freqs = np.unique(freq)
+    amps = np.unique(amp)
+    grid = np.full((amps.size, freqs.size), np.nan)
+    for f, a, e in zip(freq, amp, eta):
+        grid[np.searchsorted(amps, a), np.searchsorted(freqs, f)] = e
+
+    best = int(np.nanargmax(eta))
+    print(f"Best efficiency: {eta[best]:.2f}% at frequency={freq[best]:.4g} Hz, amplitude={amp[best]:.4g} V")
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    # Sequential encoding (one hue, light->dark) for a magnitude quantity
+    # -- never a rainbow colormap for this.
+    mesh = ax.pcolormesh(freqs, amps, grid, cmap="Blues", shading="nearest")
+    cbar = fig.colorbar(mesh, ax=ax)
+    cbar.set_label("Efficiency (%)")
+
+    ax.set_xscale("log")
+    ax.set_xlabel("Frequency (Hz)")
+    ax.set_ylabel("Amplitude (V)")
+
+    ax.plot(freq[best], amp[best], "o", ms=10, mfc="none", mec="black", mew=2)
+    frac = (np.log10(freq[best]) - np.log10(freqs[0])) / (np.log10(freqs[-1]) - np.log10(freqs[0]))
+    on_right = frac > 0.5
+    ax.annotate(
+        f"best: {eta[best]:.1f}%\n{freq[best]:.4g} Hz, {amp[best]:.3g} V",
+        xy=(freq[best], amp[best]),
+        xytext=(-15 if on_right else 15, 15), textcoords="offset points",
+        fontsize=9, color="black", ha="right" if on_right else "left",
+    )
+
+    fig.suptitle(f"Rectifier efficiency grid: frequency × amplitude — {run_dir.name}")
+    fig.tight_layout()
+    return fig
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("--save", action="store_true")
+    args = parser.parse_args()
+
+    meta = yaml.safe_load((args.run_dir / "metadata.yaml").read_text())
+    sweep_type = meta["sweep"]["type"]
+
+    freq, amp, v_dc, v_rms, ripple, eta, i_dc, p_dc, p_total = np.loadtxt(
+        args.run_dir / "summary.csv", delimiter=",", skiprows=1, unpack=True
+    )
+
+    if sweep_type == "grid":
+        fig = _plot_grid(args.run_dir, freq, amp, eta)
+        out_name = "efficiency_grid.png"
+    else:
+        fig = _plot_1d(args.run_dir, sweep_type, freq, amp, v_dc, ripple, eta)
+        out_name = "efficiency.png"
 
     if args.save:
-        out = args.run_dir / "efficiency.png"
+        out = args.run_dir / out_name
         fig.savefig(out, dpi=150)
         print(out)
     else:
