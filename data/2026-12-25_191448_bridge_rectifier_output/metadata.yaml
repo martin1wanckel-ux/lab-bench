@@ -1,0 +1,28 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: 1
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 0.5
+    offset_v: -0.64
+    probe_ratio: 10.0
+  timebase:
+    s_per_div: 0.0001
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: Full-wave bridge rectifier assembled, probing CH1. User set generator duty
+  to 100%% expecting two crests per input cycle (standard full-wave rectified shape)
+  but only sees one crest. Diagnosing.
+timestamp: '2026-12-25T19:14:48'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: f6d97e4ae65cb75da0f375efbcdab4fceb74ab51
+    dirty: true
