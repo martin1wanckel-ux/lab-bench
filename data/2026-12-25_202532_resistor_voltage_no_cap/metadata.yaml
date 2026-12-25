@@ -1,0 +1,31 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: MATH
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 0.2
+    offset_v: 0.0
+    operator: SUBT
+    source1: CHAN1
+    source2: CHAN2
+  timebase:
+    s_per_div: 0.002
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: AC source = function generator, through full-wave bridge into 1k ohm load resistor.
+  100uF capacitor (previously in parallel with the resistor, smoothing it) now disconnected.
+  MATH=CHAN1-CHAN2, probes on the resistor's + and - leads directly, so this should
+  show the raw unfiltered rectified waveform across R.
+timestamp: '2026-12-25T20:25:32'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: 7b649471c8aa1e86e82b941f731b39fa58e6fee5
+    dirty: true
