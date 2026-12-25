@@ -6,6 +6,15 @@ Examples:
         --channel 1 --slug sine_1khz
 
     python scripts/capture_scope.py --dry-run --channel 1 --slug demo   # no hardware needed
+
+    # Capture the MATH trace instead of a numbered channel -- e.g. to read
+    # back CHAN1-CHAN2, the standard way to get the voltage across a
+    # floating component (neither end grounded) using two single-ended
+    # probes. Configure the operation/sources on the scope first (front
+    # panel, or :MATH:OPER/:MATH:SOUR1/:MATH:SOUR2/:MATH:DISP via SCPI) --
+    # this just reads back whatever MATH is already set up to compute.
+    python scripts/capture_scope.py --resource USB0::6833::1230::DS1ZA000000::0::INSTR \\
+        --channel MATH --slug resistor_voltage
 """
 from __future__ import annotations
 
@@ -24,7 +33,16 @@ from core.logging_setup import setup_logging
 log = logging.getLogger("lab.capture_scope")
 
 
-def _dry_run_capture(channel: int):
+def _channel_arg(value: str) -> int | str:
+    if value.upper() == "MATH":
+        return "MATH"
+    try:
+        return int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"--channel must be an integer or 'MATH', got {value!r}") from None
+
+
+def _dry_run_capture(channel: int | str):
     from instruments.rigol_ds1104 import WaveformCapture
 
     t = np.linspace(0, 2e-3, 1200)
@@ -41,7 +59,7 @@ def _dry_run_capture(channel: int):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--resource", help="VISA resource string for the scope")
-    parser.add_argument("--channel", type=int, default=1)
+    parser.add_argument("--channel", type=_channel_arg, default=1, help="1, 2, or MATH")
     parser.add_argument("--mode", default="NORM", choices=["NORM", "RAW"])
     parser.add_argument("--slug", default="capture", help="short label for the run folder")
     parser.add_argument("--notes", default="")

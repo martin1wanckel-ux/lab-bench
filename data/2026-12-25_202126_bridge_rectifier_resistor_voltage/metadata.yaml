@@ -1,0 +1,30 @@
+instrument:
+  model: Rigol DS1104Z
+  idn: RIGOL TECHNOLOGIES,DS1104Z Plus,DS1ZC272901526,00.04.05.SP2
+  resource: USB0::6833::1230::DS1ZC272901526::0::INSTR
+channel: MATH
+acquisition:
+  mode: NORM
+  scale:
+    voltage_v_per_div: 0.2
+    offset_v: 0.0
+    operator: SUBT
+    source1: CHAN1
+    source2: CHAN2
+  timebase:
+    s_per_div: 0.002
+    offset_s: 0.0
+  trigger:
+    mode: EDGE
+    source: CHAN1
+    slope: POS
+notes: MATH = CHAN1-CHAN2, probes on either end of the load resistor downstream of
+  the full-wave bridge rectifier -- gives the resistor's own voltage without needing
+  a differential probe.
+timestamp: '2026-12-25T20:21:26'
+operator: martinw
+software:
+  python: 3.15.2
+  git:
+    commit: cf5af5bbe33f43de3de9f63ad87ea060498a1887
+    dirty: true

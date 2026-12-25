@@ -26,7 +26,7 @@ log = logging.getLogger("lab.rigol")
 
 @dataclass
 class WaveformCapture:
-    channel: int
+    channel: int | str
     time_s: np.ndarray
     voltage_v: np.ndarray
     meta: dict[str, Any] = field(default_factory=dict)
@@ -106,6 +106,20 @@ class RigolDS1104:
             "probe_ratio": float(self._query(f":CHAN{channel}:PROB?")),
         }
 
+    def math_scale(self) -> dict[str, Any]:
+        """Like channel_scale(), but for the MATH trace -- no probe ratio,
+        and it additionally reports what operation it's configured to do
+        (e.g. SUBT of CHAN1-CHAN2, the standard way to get the voltage
+        across a floating component from two single-ended probes).
+        """
+        return {
+            "voltage_v_per_div": float(self._query(":MATH:SCAL?")),
+            "offset_v": float(self._query(":MATH:OFFS?")),
+            "operator": self._query(":MATH:OPER?"),
+            "source1": self._query(":MATH:SOUR1?"),
+            "source2": self._query(":MATH:SOUR2?"),
+        }
+
     def timebase(self) -> dict[str, float]:
         return {
             "s_per_div": float(self._query(":TIM:SCAL?")),
@@ -157,14 +171,26 @@ class RigolDS1104:
             return np.frombuffer(data, dtype=np.uint8)
         raise RuntimeError(f"Failed to read waveform block after {retries} attempts") from last_error
 
-    def get_waveform(self, channel: int = 1, mode: str = "NORM") -> WaveformCapture:
-        """Capture one channel via the :WAV subsystem.
+    def get_waveform(self, channel: int | str = 1, mode: str = "NORM") -> WaveformCapture:
+        """Capture one channel (or the MATH trace) via the :WAV subsystem.
 
         mode="NORM" reads the on-screen points (fast, works while running).
         mode="RAW" reads the full acquisition memory -- call self.stop()
         first, since RAW is only available on a stopped acquisition.
+
+        channel="MATH" reads the configured math trace instead of a
+        numbered channel -- e.g. CHAN1-CHAN2, the standard way to get the
+        voltage across a floating component (like a load resistor with
+        neither end grounded) using two single-ended probes: probe both
+        ends against the shared ground and subtract, rather than needing
+        a true differential probe. Configure the operation and sources
+        first (:MATH:OPER SUBT, :MATH:SOUR1/2, :MATH:DISP ON), either
+        from the front panel or via raw SCPI -- this method only reads
+        back whatever is already configured, it doesn't set it up.
         """
-        self._write(f":WAV:SOUR CHAN{channel}")
+        is_math = isinstance(channel, str) and channel.upper() == "MATH"
+        source = "MATH" if is_math else f"CHAN{channel}"
+        self._write(f":WAV:SOUR {source}")
         self._write(f":WAV:MODE {mode}")
         self._write(":WAV:FORM BYTE")
 
@@ -179,11 +205,11 @@ class RigolDS1104:
 
         meta = {
             "mode": mode,
-            "scale": self.channel_scale(channel),
+            "scale": self.math_scale() if is_math else self.channel_scale(channel),
             "timebase": self.timebase(),
             "trigger": self.trigger(),
         }
-        return WaveformCapture(channel=channel, time_s=time_s, voltage_v=voltage_v, meta=meta)
+        return WaveformCapture(channel="MATH" if is_math else channel, time_s=time_s, voltage_v=voltage_v, meta=meta)
 
     def close(self) -> None:
         log.debug("CLOSE %s", self.resource)
